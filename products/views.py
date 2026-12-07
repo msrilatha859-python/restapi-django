@@ -6,6 +6,9 @@ from .models import Product, Order, OrderItem, Payment
 from .serializers import ProductSerializer, OrderSerializer
 from django.http import HttpResponse
 import uuid
+from .serializers import (
+    ProductSerializer, OrderSerializer, UserRegistrationSerializer,
+)
 
 def home(requst):
     return HttpResponse("<h1>Welcome to Brewcart API</h1>")
@@ -235,3 +238,28 @@ def simulate_payment(request, order_id):
             {"error": "Unable to process the simulated payment."},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
+
+
+@api_view(["POST"])
+def register_user(request):
+    serializer = UserRegistrationSerializer(data=request.data)
+
+    if serializer.is_valid():
+        user = serializer.save()
+
+        return Response(
+            {
+                "message": "User registered successfully!",
+                "user": {
+                    "id": user.id,
+                    "username": user.username,
+                    "email": user.email,
+                },
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+    return Response(
+        serializer.errors,
+        status=status.HTTP_400_BAD_REQUEST,
+    )
