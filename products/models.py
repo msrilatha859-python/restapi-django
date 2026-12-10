@@ -1,6 +1,6 @@
 
 from django.db import models
-
+from django.conf import settings
 
 class Product(models.Model):
     name = models.CharField(max_length=200)
@@ -14,6 +14,13 @@ class Product(models.Model):
 
 
 class Order(models.Model):
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        related_name="orders",
+        null=True,
+        blank=True,
+    )    
     STATUS_CHOICES = [
         ("Pending Payment", "Pending Payment"),
         ("Confirmed", "Confirmed"),

@@ -6,6 +6,8 @@ from .models import Product, Order, OrderItem, Payment
 from .serializers import ProductSerializer, OrderSerializer
 from django.http import HttpResponse
 import uuid
+from rest_framework.decorators import permission_classes
+from rest_framework.permissions import IsAuthenticated
 from .serializers import (
     ProductSerializer, OrderSerializer, UserRegistrationSerializer,
 )
@@ -57,6 +59,7 @@ def product_detail(request, pk):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 @api_view(["POST"])
+@permission_classes([IsAuthenticated])
 def create_order(request):
     data = request.data
 
@@ -120,6 +123,7 @@ def create_order(request):
 
             # Create the order
             order = Order.objects.create(
+                user=request.user,
                 full_name=data["full_name"],
                 email=data["email"],
                 phone=data["phone"],
