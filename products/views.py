@@ -61,149 +61,104 @@ def product_detail(request, pk):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def create_order(request):
-    data = request.data
+    items = request.data.get("items", [])
 
-    # Validate customer details
-    required_fields = [
-        "full_name",
-        "email",
-        "phone",
-        "address",
-        "city",
-        "pincode",
-    ]
-
-    for field in required_fields:
-        if not data.get(field):
-            return Response(
-                {"error": f"{field} is required."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-    # Validate cart items
-    items = data.get("items")
-
-    if not isinstance(items, list) or not items:
+    if not items:
         return Response(
-            {"error": "Your cart is empty or invalid."},
+            {"error": "Your cart is empty."},
             status=status.HTTP_400_BAD_REQUEST,
         )
+        try:
+            with transaction.atomic():
+                total_amount = 0
+                order_items = []
 
-    try:
-        with transaction.atomic():
-            order_items = []
-            total_amount = 0
+                for item in items:
+                    product_id = item.get("product")
+                    quantity = int(item.get("quantity", 1))
 
-            # Validate products and calculate total using database prices
-            for item in items:
-                product_id = item.get("product")
-                quantity = item.get("quantity")
+                    if quantity <= 0:
+                        return Response(
+                            {"Quantity must be greater than zero."},
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
 
-                if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity < 1:
-                    return Response(
-                        {"error": "Each product must have a valid positive quantity."},
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
-
-                try:
                     product = Product.objects.get(pk=product_id)
-                except (Product.DoesNotExist, ValueError, TypeError):
-                    return Response(
-                        {"error": f"Product {product_id} was not found."},
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
 
-                total_amount += product.price * quantity
-
-                order_items.append({
-                    "product": product,
-                    "quantity": quantity,
-                    "price": product.price,
-                })
-
-            # Create the order
-            order = Order.objects.create(
-                user=request.user,
-                full_name=data["full_name"],
-                email=data["email"],
-                phone=data["phone"],
-                address=data["address"],
-                city=data["city"],
-                pincode=data["pincode"],
-                total_amount=total_amount,
-            )
-
-            # Save the products in the order
-            for item in order_items:
-                OrderItem.objects.create(
-                    order=order,
-                    product=item["product"],
-                    quantity=item["quantity"],
-                    price=item["price"],
+                    order_items.append({
+                        "product": product,
+                        "quantity": quatity,
+                        "price": product.price,
+                    })
+                    total_amount += product.price * quantity
+                order = Order.objects.create(
+                    user=request.user,
+                    total_amount=total_amount,
+                    status="Pending Payment",
                 )
 
-        # Return the saved order
-        serializer = OrderSerializer(order)
+                for items in order_items:
+                    OrderItem.objects.create(
+                        order=order,
+                        product=itm["product"],
+                        quantity=item["quantity"],
+                        price=item["price"],
+                    )
 
-        return Response(
-            {
-                "message": "Order placed successfully!",
-                "order": serializer.data,
-            },
-            status=status.HTTP_201_CREATED,
-        )
-
-    except Exception:
-        return Response(
-            {"error": "Unable to place your order. Please try again."},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        )
-
+            serializer = OrderSerializer(order)
+            return Response(
+                {
+                    "message": "Order created successfully!",
+                    "order": serializer.data,
+                },
+                status=status.HTTP_201_CREATED,
+            )
+        except Product.DoesNotExist:
+            return Response(
+                {"error": "One or more products were not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        except (ValueError, TypeError):
+            return Response(
+                {"error": "Invalid product quantity or product ID."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )                     
 
 @api_view(["POST"])
+@permission_classes([IsAuthenticated])
 def simulate_payment(request, order_id):
     payment_method = request.data.get("payment_method")
     payment_result = request.data.get("result")
 
-    # Check whether the order exists
     try:
-        order = Order.objects.get(pk=order_id)
+        order = Order.objects.get(pk=order_id, user=request.user)
     except Order.DoesNotExist:
         return Response(
             {"error": "Order not found."},
             status=status.HTTP_404_NOT_FOUND,
         )
-
-    # Allow payment only for orders awaiting payment
     if order.status != "Pending Payment":
         return Response(
             {"error": "This order is not awaiting payment."},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    # Validate payment method
     valid_methods = ["UPI", "Card"]
 
     if payment_method not in valid_methods:
         return Response(
-            {"error": "Select a valid payment method: UPI or Card."},
+            {"error": "Select a valid payment method. UPI or Card"},
             status=status.HTTP_400_BAD_REQUEST,
         )
-
-    # Validate simulated payment result
     if payment_result not in ["Success", "Failed"]:
         return Response(
             {"error": "Payment result must be Success or Failed."},
             status=status.HTTP_400_BAD_REQUEST,
         )
-
     try:
         with transaction.atomic():
-
-            # Generate a unique demo transaction ID
             transaction_id = f"DEMO-{uuid.uuid4().hex[:12].upper()}"
 
-            # Create payment record
             payment = Payment.objects.create(
                 order=order,
                 amount=order.total_amount,
@@ -211,8 +166,6 @@ def simulate_payment(request, order_id):
                 status=payment_result,
                 transaction_id=transaction_id,
             )
-
-            # Confirm order only after successful payment
             if payment_result == "Success":
                 order.status = "Confirmed"
                 order.save(update_fields=["status"])
@@ -220,7 +173,7 @@ def simulate_payment(request, order_id):
         return Response(
             {
                 "message": (
-                    "Payment successful!"
+                    "Payment Successful!"
                     if payment_result == "Success"
                     else "Payment failed. You can retry."
                 ),
@@ -242,7 +195,6 @@ def simulate_payment(request, order_id):
             {"error": "Unable to process the simulated payment."},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
-
 
 @api_view(["POST"])
 def register_user(request):
