@@ -21,7 +21,7 @@ def product_list(request):
     if request.method == 'GET':
         products = Product.objects.all()
         serializer = ProductSerializer(products, many=True)
-        return Response(serializer.data)
+        return Response(serializer.data)    
 
     # POST
     elif request.method == 'POST':
@@ -58,6 +58,7 @@ def product_detail(request, pk):
         product.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
+
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def create_order(request):
@@ -68,61 +69,73 @@ def create_order(request):
             {"error": "Your cart is empty."},
             status=status.HTTP_400_BAD_REQUEST,
         )
-        try:
-            with transaction.atomic():
-                total_amount = 0
-                order_items = []
 
-                for item in items:
-                    product_id = item.get("product")
-                    quantity = int(item.get("quantity", 1))
+    try:
+        with transaction.atomic():
+            total_amount = 0
+            order_items = []
 
-                    if quantity <= 0:
-                        return Response(
-                            {"Quantity must be greater than zero."},
-                            status=status.HTTP_400_BAD_REQUEST,
-                        )
+            for item in items:
+                product_id = item.get("product")
+                quantity = int(item.get("quantity", 1))
 
-                    product = Product.objects.get(pk=product_id)
-
-                    order_items.append({
-                        "product": product,
-                        "quantity": quatity,
-                        "price": product.price,
-                    })
-                    total_amount += product.price * quantity
-                order = Order.objects.create(
-                    user=request.user,
-                    total_amount=total_amount,
-                    status="Pending Payment",
-                )
-
-                for items in order_items:
-                    OrderItem.objects.create(
-                        order=order,
-                        product=itm["product"],
-                        quantity=item["quantity"],
-                        price=item["price"],
+                if quantity <= 0:
+                    return Response(
+                        {"error": "Quantity must be greater than zero."},
+                        status=status.HTTP_400_BAD_REQUEST,
                     )
 
-            serializer = OrderSerializer(order)
-            return Response(
-                {
-                    "message": "Order created successfully!",
-                    "order": serializer.data,
-                },
-                status=status.HTTP_201_CREATED,
-            )
-        except Product.DoesNotExist:
-            return Response(
-                {"error": "One or more products were not found."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-        except (ValueError, TypeError):
-            return Response(
-                {"error": "Invalid product quantity or product ID."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )                     
+                product = Product.objects.get(pk=product_id)
+
+                order_items.append({
+                    "product": product,
+                    "quantity": quantity,
+                    "price": product.price,
+                })
+
+                total_amount += product.price * quantity
+
+            order = Order.objects.create(
+                user=request.user,
+                full_name=request.data.get("full_name"),
+                email=request.data.get("email"),
+                phone=request.data.get("phone"),
+                address=request.data.get("address"),
+                city=request.data.get("city"),
+                pincode=request.data.get("pincode"),
+                total_amount=total_amount,
+                status="Pending Payment",
+            )            
+
+            for item in order_items:
+                OrderItem.objects.create(
+                    order=order,
+                    product=item["product"],
+                    quantity=item["quantity"],
+                    price=item["price"],
+                )
+
+        serializer = OrderSerializer(order)
+
+        return Response(
+            {
+                "message": "Order created successfully!",
+                "order": serializer.data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+    except Product.DoesNotExist:
+        return Response(
+            {"error": "One or more products were not found."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    except (ValueError, TypeError):
+        return Response(
+            {"error": "Invalid product quantity or product ID."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )              
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
@@ -189,12 +202,25 @@ def simulate_payment(request, order_id):
             },
             status=status.HTTP_201_CREATED,
         )
-
+        
     except Exception:
         return Response(
             {"error": "Unable to process the simulated payment."},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated])
+def my_orders(request):
+    orders = Order.objects.filter(
+        user=request.user
+    ).prefetch_related(
+        "items__product"
+    ).order_by("-created_at")
+
+    serializer = OrderSerializer(orders, many=True)
+
+    return Response(serializer.data, status=status.HTTP_200_OK)
 
 @api_view(["POST"])
 def register_user(request):
@@ -214,7 +240,7 @@ def register_user(request):
             },
             status=status.HTTP_201_CREATED,
         )
-
+       
     return Response(
         serializer.errors,
         status=status.HTTP_400_BAD_REQUEST,
