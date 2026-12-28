@@ -10,6 +10,7 @@ class Product(models.Model):
     is_featured = models.BooleanField(default=False)
 
     def __str__(self):
+
         return self.name
 
 
@@ -24,6 +25,7 @@ class Order(models.Model):
     STATUS_CHOICES = [
         ("Pending Payment", "Pending Payment"),
         ("Confirmed", "Confirmed"),
+        ("Processing", "Processing"),
         ("Shipped", "Shipped"),
         ("Delivered", "Delivered"),
         ("Cancelled", "Cancelled"),
@@ -45,6 +47,10 @@ class Order(models.Model):
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
+    estimated_delivery_date = models.DateField(
+        null=True,
+        blank=True,
+    )   
 
     def __str__(self):
         return f"Order #{self.id} - {self.full_name}"
@@ -98,7 +104,7 @@ class Payment(models.Model):
         max_length=10,
         choices=PAYMENT_STATUS_CHOICES,
         default="Pending",
-    )
+    ) 
 
     transaction_id = models.CharField(max_length=100, unique=True)
 

@@ -42,6 +42,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "total_amount",
             "status",
             "created_at",
+            "estimated_delivery_date",
             "items",
         ]
         read_only_fields = [

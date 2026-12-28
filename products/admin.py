@@ -65,6 +65,21 @@ class ProductAdminForm(forms.ModelForm):
 
         return image
 
+class PaymentInline(admin.TabularInline):
+    model = Payment
+    extra = 0
+    can_delete = False
+
+    readonly_fields = (
+        "amount",
+        "payment_method",
+        "status",
+        "transaction_id",
+        "created_at",
+    )
+
+    def has_add_permission(self, request, obj=None):
+        return False
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
     form = ProductAdminForm
@@ -85,6 +100,83 @@ class ProductAdmin(admin.ModelAdmin):
 
     image_preview.short_description = "Current Product Image"
 
-admin.site.register(Order)
+class OrderItemInline(admin.TabularInline):
+    model = OrderItem
+    extra = 0
+    can_delete = False
+    readonly_fields = (
+        "product",
+        "quantity",
+        "price",
+    )
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+@admin.register(Order)
+class OrderAdmin(admin.ModelAdmin):
+
+    list_display = (
+        "id",
+        "full_name",
+        "email",
+        "phone",
+        "total_amount",
+        "status",
+        "created_at",
+    )
+
+    list_filter = (
+        "status",
+        "created_at",
+    )
+
+    search_fields = (
+        "full_name",
+        "email",
+        "phone",
+        "id",
+    )
+
+    ordering = ("-created_at",)
+
+    list_per_page = 20
+
+    actions = [
+        "mark_as_confirmed",
+        "mark_as_processing",
+        "mark_as_shipped",
+        "mark_as_delivered",
+        "mark_as_cancelled",
+    ]
+   
+    inlines = [
+        OrderItemInline,
+        PaymentInline,
+    ]
+    @admin.action(description="Mark selected orders as Confirmed")
+    def mark_as_confirmed(self, request, queryset):
+        updated = queryset.update(status="Confirmed")
+        self.message_user(request, f"{updated} orders marked as Confirmed.")
+
+    @admin.action(description="Mark selected orders as Processing")
+    def mark_as_processing(self, request, queryset):
+        updated = queryset.update(status="Processing")
+        self.message_user(request, f"{updated} orders marked as Processing.")
+
+    @admin.action(description="Mark selected orders as Shipped")
+    def mark_as_shipped(self, request, queryset):
+        updated = queryset.update(status="Shipped")
+        self.message_user(request, f"{updated} orders marked as Shipped.")
+
+    @admin.action(description="Mark selected orders as Delivered")
+    def mark_as_delivered(self, request, queryset):
+        updated = queryset.update(status="Delivered")
+        self.message_user(request, f"{updated} orders marked as Delivered.")
+
+    @admin.action(description="Mark selected orders as Cancelled")
+    def mark_as_cancelled(self, request, queryset):
+        updated = queryset.update(status="Cancelled")
+        self.message_user(request, f"{updated} orders marked as Cancelled.")
 admin.site.register(OrderItem)
 admin.site.register(Payment)
