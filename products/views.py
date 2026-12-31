@@ -1,3 +1,5 @@
+import logging
+from django.core.mail import send_mail
 from django.db import transaction
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
@@ -12,6 +14,7 @@ from .serializers import (
     ProductSerializer, OrderSerializer, UserRegistrationSerializer,
 )
 
+logger = logging.getLogger(__name__)
 def home(requst):
     return HttpResponse("<h1>Welcome to Brewcart API</h1>")
 # GET all products & POST new product
@@ -57,7 +60,6 @@ def product_detail(request, pk):
     elif request.method == 'DELETE':
         product.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
-
 
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
@@ -137,6 +139,94 @@ def create_order(request):
             status=status.HTTP_400_BAD_REQUEST,
         )              
 
+def send_order_confirmation_emails(order, payment):
+    order_items = OrderItem.objects.filter(
+        order=order
+    ).select_related("product")
+
+    items_text = ""
+
+    for item in order_items:
+        items_text += (
+            f"\n- {item.product.name}"
+            f" | Quantity: {item.quantity}"
+            f" | Price: Rs. {item.price}\n"
+        )
+
+    # Customer confirmation email
+    if order.email:
+        try:
+            send_mail(
+                subject=f"Brewcart - Order #{order.id} Confirmed",
+                message=f"""
+Hello {order.full_name},
+
+Thank you for shopping with Brewcart!
+
+Your payment was successful and your order is confirmed.
+
+Order ID: {order.id}
+
+Order Details:
+{items_text}
+
+Payment Method: {payment.payment_method}
+Payment Status: {payment.status}
+Total Amount: Rs. {order.total_amount}
+
+Delivery Address:
+{order.address}
+{order.city} - {order.pincode}
+
+Thank you for choosing Brewcart!
+
+Regards,
+Brewcart Team
+""",
+                from_email=None,
+                recipient_list=[order.email],
+                fail_silently=False,
+            )
+
+        except Exception:
+            logger.exception(
+                "Customer confirmation email failed for order %s",
+                order.id,
+            )
+
+    # Brewcart owner notification
+    try:
+        send_mail(
+            subject=f"New Brewcart Order #{order.id}",
+            message=f"""
+A new order has been successfully paid and confirmed.
+
+Order ID: {order.id}
+Customer: {order.full_name}
+Customer Email: {order.email}
+Phone: {order.phone}
+
+Order Details:
+{items_text}
+
+Payment Method: {payment.payment_method}
+Payment Status: {payment.status}
+Total Amount: Rs. {order.total_amount}
+
+Delivery Address:
+{order.address}
+{order.city} - {order.pincode}
+""",
+            from_email=None,
+            recipient_list=["brewcart9@gmail.com"],
+            fail_silently=False,
+        )
+
+    except Exception:
+        logger.exception(
+            "Owner notification email failed for order %s",
+            order.id,
+        )
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def simulate_payment(request, order_id):
@@ -182,6 +272,9 @@ def simulate_payment(request, order_id):
             if payment_result == "Success":
                 order.status = "Confirmed"
                 order.save(update_fields=["status"])
+
+        if payment_result == "Success":
+            send_order_confirmation_emails(order, payment)        
 
         return Response(
             {
