@@ -168,3 +168,5 @@ EMAIL_HOST_USER = os.environ.get("BREVO_SMTP_LOGIN")
 EMAIL_HOST_PASSWORD = os.environ.get("BREVO_SMTP_KEY")
 
 DEFAULT_FROM_EMAIL = "Brewcart <brewcart9@gmail.com>"
+
+EMAIL_TIMEOUT = 10

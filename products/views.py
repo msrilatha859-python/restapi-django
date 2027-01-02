@@ -293,7 +293,7 @@ def simulate_payment(request, order_id):
                 },
                 "order_status": order.status,
             },
-            status=status.HTTP_201_CREATED,
+            status=status.HTTP_201_CREATED,            
         )
         
     except Exception:
