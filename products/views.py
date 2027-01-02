@@ -1,4 +1,7 @@
 import logging
+import threading
+from django.db import close_old_connections
+
 from django.core.mail import send_mail
 from django.db import transaction
 from rest_framework.decorators import api_view
@@ -227,6 +230,25 @@ Delivery Address:
             "Owner notification email failed for order %s",
             order.id,
         )
+
+def send_order_emails_in_background(order_id, payment_id):
+    close_old_connections()
+
+    try:
+        order = Order.objects.get(pk=order_id)
+        payment = Payment.objects.get(pk=payment_id)
+
+        send_order_confirmation_emails(order, payment)
+
+    except Exception:
+        logger.exception(
+            "Background email failed for order %s",
+            order_id,
+        )
+
+    finally:
+        close_old_connections()
+
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def simulate_payment(request, order_id):
@@ -269,12 +291,13 @@ def simulate_payment(request, order_id):
                 status=payment_result,
                 transaction_id=transaction_id,
             )
-            if payment_result == "Success":
-                order.status = "Confirmed"
-                order.save(update_fields=["status"])
-
-        if payment_result == "Success":
-            send_order_confirmation_emails(order, payment)        
+           if payment_result == "Success":
+            email_thread = threading_Thread(
+                target=send_order_emails_in_background,
+                args=(order.id, payment.id),
+                daemonTrue,
+            )
+            email_thread.start()          
 
         return Response(
             {
