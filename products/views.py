@@ -291,13 +291,13 @@ def simulate_payment(request, order_id):
                 status=payment_result,
                 transaction_id=transaction_id,
             )
-           if payment_result == "Success":
-            email_thread = threading_Thread(
+            if payment_result == "Success":
+                email_thread = threading.Thread(
                 target=send_order_emails_in_background,
                 args=(order.id, payment.id),
-                daemonTrue,
+                daemon=True,
             )
-            email_thread.start()          
+            email_thread.start()        
 
         return Response(
             {
